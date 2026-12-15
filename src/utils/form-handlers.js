@@ -86,16 +86,14 @@ const ATTRIBUTION_FIELD_MAP = {
 };
 // Forms that never get attribution fields (1 = unsubscribe)
 const ATTRIBUTION_EXCLUDED_FORM_IDS = [1];
-// Sent for the empty fields of a recorded touch, so Marketo replaces values
-// from an older visit instead of keeping them (Marketo ignores blanks).
-const EMPTY_TOUCH_VALUE = "(none)";
-
 // Read at submit time, so consent given after the form loaded still counts.
 // Without marketing consent, every mapped field is sent as "".
-// With consent, each touch (first and last) is sent as a complete set: if the
-// touch has any value, its empty fields are sent as EMPTY_TOUCH_VALUE. A touch
-// with no values at all is sent blank. Preserving first touch on the person
-// record is Marketo's job (write-once / update blocking).
+// With consent, each field carries its cookie's value, and an empty one is
+// sent blank. Never send a placeholder such as "(none)": GCLID__c syncs to
+// Google Ads, which rejects it as an undecodable click ID (MARTECH-2037).
+// Marketo ignores blanks, so a new last touch can leave fields of an older one
+// in place. Preserving first touch on the person record is Marketo's job
+// (write-once / update blocking).
 function getAttributionFields() {
   const fields = {};
   const accepted = !!(
@@ -109,20 +107,6 @@ function getAttributionFields() {
       accepted && window.Cookies
         ? window.Cookies.get(ATTRIBUTION_FIELD_MAP[marketoField]) || ""
         : "";
-  });
-
-  const isLastTouch = (marketoField) =>
-    ATTRIBUTION_FIELD_MAP[marketoField].indexOf("lt_") === 0;
-
-  [true, false].forEach((lastTouch) => {
-    const touchFields = Object.keys(fields).filter(
-      (marketoField) => isLastTouch(marketoField) === lastTouch
-    );
-    if (touchFields.some((marketoField) => fields[marketoField])) {
-      touchFields.forEach((marketoField) => {
-        if (!fields[marketoField]) fields[marketoField] = EMPTY_TOUCH_VALUE;
-      });
-    }
   });
 
   return fields;
