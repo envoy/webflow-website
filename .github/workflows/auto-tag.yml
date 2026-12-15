@@ -1,15 +1,14 @@
-# This GitHub Action workflow automates the process of incrementing a version number stored in a .version file
-# every time a push is made to the main branch. It performs the following steps:
-# 1. Checks out the repository code.
-# 2. Reads the current version from the .version file and increments it.
-# 3. Commits the updated .version file back to the main branch.
-# 4. Creates a new git tag with the incremented version number.
-# 5. Pushes the new tag to the remote repository.
-
-# To deploy a new version of code all you have to do is push to the main branch.
-# The version number will be incremented and a new tag will be created and pushed to the remote repository.
-# Then, in GitHub Releases, you can create a new release based on the tag that was just created.
-# Finally, update the CDN script (jsDelivr) to point to the new version number.
+# This GitHub Action workflow tags every push to the main branch with the next version number.
+# 1. Checks out the repository code with its tags.
+# 2. Finds the highest numeric tag and adds 1.
+# 3. Creates that tag on the pushed commit and pushes the tag.
+#
+# It pushes only a tag, never a commit: the "Protect main" ruleset only accepts changes to main
+# through a pull request, so the old step that committed a bumped .version file to main was
+# rejected (GH013) and no tag was created.
+#
+# To deploy a new version of code, merge to the main branch. A new tag is created and pushed.
+# Then update the CDN script (jsDelivr) on the website to point to the new tag.
 
 name: Auto Increment Version
 
@@ -17,6 +16,11 @@ on:
   push:
     branches:
       - main
+
+# Two quick merges must not both compute the same next tag.
+concurrency:
+  group: auto-tag
+  cancel-in-progress: false
 
 jobs:
   create-tag:
@@ -26,23 +30,14 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@0717577d45739eb3c851188b29f50ed6c0b2194e # v2.8.0
+        with:
+          fetch-depth: 0
 
-      - name: Read the current version and increment
+      - name: Tag the next version and push the tag
         run: |
-          echo "OLD_VERSION=$(cat .version)" >> $GITHUB_ENV
-          NEW_VERSION=$(( $(cat .version) + 1 ))
-          echo "NEW_VERSION=$NEW_VERSION" >> $GITHUB_ENV
-          echo $NEW_VERSION > .version
-
-      - name: Commit and Push Changes
-        run: |
-          git config --global user.name 'GitHub Action'
-          git config --global user.email 'action@github.com'
-          git add .version
-          git commit -m "Increment version to ${{ env.NEW_VERSION }}"
-          git push origin main
-
-      - name: Tag New Version and Push Tag
-        run: |
-          git tag ${{ env.NEW_VERSION }}
-          git push origin tag ${{ env.NEW_VERSION }}
+          git fetch --tags --force origin
+          LATEST=$(git tag --list | grep -E '^[0-9]+$' | sort -n | tail -n 1)
+          NEW_VERSION=$(( ${LATEST:-0} + 1 ))
+          echo "Tagging ${GITHUB_SHA} as ${NEW_VERSION} (previous: ${LATEST:-none})"
+          git tag "${NEW_VERSION}" "${GITHUB_SHA}"
+          git push origin "refs/tags/${NEW_VERSION}"

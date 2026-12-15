@@ -18,9 +18,9 @@ These scripts are used for various purposes including but not limited to:
 
 The repo has a Github action (auto-tag.yml) to automatically manage versions.
 
-Versions are tracked in the .version file as an auto-incrementing integer. Each time you push code, the version will update by 1.
+Versions are numeric git tags. Every time a pull request is merged to the main branch, the Github action tags the merge commit with the next number (the highest existing numeric tag plus 1). Find the latest version on the repo's Tags page.
 
-Every time you push to the main branch, the Github action creates a tag.
+The action pushes only a tag. The main branch only accepts changes through pull requests, so there is no version file to bump.
 
 With the tag, you can create new releases and use jsdelivr to serve the scripts.
 
